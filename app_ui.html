@@ -102,6 +102,37 @@
         }
         .btn-update-now:hover { background: #cc8f00; }
         .btn-update-now:disabled { opacity: 0.7; cursor: not-allowed; }
+        .update-modal-backdrop {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
+            display: none; align-items: center; justify-content: center;
+            z-index: 9999; padding: 16px;
+        }
+        .update-modal {
+            background: #ffffff; width: 100%; max-width: 460px; border-radius: 12px;
+            padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+            border-top: 5px solid #108042; box-sizing: border-box;
+        }
+        .update-modal-title { margin: 0 0 6px; font-size: 19px; color: #108042; }
+        .update-modal-meta { font-size: 13px; color: #555; margin-bottom: 12px; }
+        .update-modal-notes {
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;
+            padding: 10px 12px; font-size: 13px; color: #334155;
+            max-height: 130px; overflow-y: auto; white-space: pre-wrap; margin-bottom: 14px;
+        }
+        .update-modal-progress-text { font-size: 12px; color: #108042; font-weight: 600; margin-top: 6px; }
+        .update-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+        .btn-modal-later {
+            background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;
+            padding: 9px 16px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 13px;
+        }
+        .btn-modal-later:hover { background: #e2e8f0; }
+        .btn-modal-later:disabled { opacity: 0.6; cursor: not-allowed; }
+        .btn-modal-update {
+            background: #108042; color: #fff; border: none;
+            padding: 9px 18px; border-radius: 999px; cursor: pointer; font-weight: bold; font-size: 13px;
+        }
+        .btn-modal-update:hover { background: #0d6b35; }
+        .btn-modal-update:disabled { opacity: 0.7; cursor: not-allowed; }
         .remember-me { display: flex; align-items: center; gap: 5px; font-size: 14px; margin-top: -10px; margin-bottom: 10px; color: #555; }
         .footer-info { margin-top: 20px; text-align: center; font-size: 12px; color: #888; border-top: 1px solid #eee; padding-top: 10px; }
     </style>
@@ -110,7 +141,7 @@
     <div class="container">
         <div class="header-flex">
             <div class="header-title-wrap">
-                <h2>🤖 BP Auto Gach No - <span id="appVersionBadge">v1.1.3</span></h2>
+                <h2>🤖 BP Auto Gach No - <span id="appVersionBadge">v1.1.4</span></h2>
                 <button type="button" class="btn-check-update" id="btnCheckUpdate" onclick="checkForUpdates()">🔄 Kiểm tra cập nhật</button>
                 <span id="updateCheckNote" class="update-check-note"></span>
             </div>
@@ -166,7 +197,23 @@
         <button class="btn" onclick="startProcess()">🚀 BẮT ĐẦU CHẠY</button>
         
         <div class="footer-info">
-            <span id="footerVersion">Phiên bản v1.1.3</span> | Nguồn: CMTHANG | itkhaservice.github.io
+            <span id="footerVersion">Phiên bản v1.1.4</span> | Nguồn: CMTHANG | itkhaservice.github.io
+        </div>
+    </div>
+
+    <div id="updateModal" class="update-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+        <div class="update-modal">
+            <h3 id="updateModalTitle" class="update-modal-title">🎉 Có bản cập nhật mới!</h3>
+            <div id="updateModalMeta" class="update-modal-meta"></div>
+            <div id="updateModalNotes" class="update-modal-notes"></div>
+            <div id="updateModalProgressWrap" class="update-progress-wrap" style="display: none;">
+                <div id="updateModalProgressBar" class="update-progress-bar"></div>
+            </div>
+            <div id="updateModalProgressText" class="update-modal-progress-text" style="display: none;"></div>
+            <div class="update-modal-actions">
+                <button type="button" id="btnModalLater" class="btn-modal-later" onclick="closeUpdateModal()">Để sau</button>
+                <button type="button" id="btnModalUpdate" class="btn-modal-update" onclick="installUpdate()">⬇️ Cập nhật ngay</button>
+            </div>
         </div>
     </div>
 
@@ -801,11 +848,20 @@
             }
         }
 
+        function closeUpdateModal() {
+            document.getElementById('updateModal').style.display = 'none';
+        }
+
         async function installUpdate() {
             if (!window.py_install_update) return;
             const btn = document.getElementById('btnInstallUpdate');
+            const modalBtn = document.getElementById('btnModalUpdate');
+            const laterBtn = document.getElementById('btnModalLater');
             btn.disabled = true;
             btn.innerText = '⏳ Đang chuẩn bị...';
+            modalBtn.disabled = true;
+            modalBtn.innerText = '⏳ Đang chuẩn bị...';
+            laterBtn.disabled = true;
             await window.py_install_update();
         }
 
@@ -820,15 +876,36 @@
             const progressBar = document.getElementById('updateProgressBar');
             const installBtn = document.getElementById('btnInstallUpdate');
 
+            const modal = document.getElementById('updateModal');
+            const modalTitle = document.getElementById('updateModalTitle');
+            const modalMeta = document.getElementById('updateModalMeta');
+            const modalNotes = document.getElementById('updateModalNotes');
+            const modalProgressWrap = document.getElementById('updateModalProgressWrap');
+            const modalProgressBar = document.getElementById('updateModalProgressBar');
+            const modalProgressText = document.getElementById('updateModalProgressText');
+            const modalBtn = document.getElementById('btnModalUpdate');
+            const laterBtn = document.getElementById('btnModalLater');
+
             if (evt.type === 'update_status') {
                 checkBtn.disabled = false;
                 const d = evt.data || {};
                 if (d.ok && d.has_update) {
+                    const sizeMb = d.asset_size ? `${(d.asset_size / (1024 * 1024)).toFixed(1)} MB` : '';
+                    const sizeSuffix = sizeMb ? ` • ${sizeMb}` : '';
                     banner.style.display = 'flex';
                     title.innerText = `🎉 Đã có bản cập nhật mới v${d.latest_version} (hiện tại: v${d.current_version})`;
-                    const sizeMb = d.asset_size ? ` • ${(d.asset_size / (1024 * 1024)).toFixed(1)} MB` : '';
-                    desc.innerText = (d.release_notes ? d.release_notes.split('\n')[0] : 'Nhấn "Cập nhật ngay" để tải và cài đặt tự động.') + sizeMb;
+                    desc.innerText = (d.release_notes ? d.release_notes.split('\n')[0] : 'Nhấn "Cập nhật ngay" để tải và cài đặt tự động.') + sizeSuffix;
                     note.innerText = '';
+
+                    modalTitle.innerText = `🎉 Có bản cập nhật mới v${d.latest_version}`;
+                    modalMeta.innerText = `Phiên bản hiện tại: v${d.current_version} → Bản mới: v${d.latest_version}${sizeSuffix}`;
+                    modalNotes.innerText = d.release_notes || 'Phiên bản mới đã sẵn sàng. Nhấn "Cập nhật ngay" để tải và tự động cài đặt.';
+                    modalProgressWrap.style.display = 'none';
+                    modalProgressText.style.display = 'none';
+                    modalBtn.disabled = false;
+                    modalBtn.innerText = '⬇️ Cập nhật ngay';
+                    laterBtn.disabled = false;
+                    modal.style.display = 'flex';
                 } else if (evt.manual) {
                     if (d.ok) {
                         note.innerText = d.no_release ? 'Chưa có bản phát hành trên GitHub.' : '✓ Đang dùng bản mới nhất';
@@ -841,24 +918,46 @@
             } else if (evt.type === 'update_progress') {
                 banner.style.display = 'flex';
                 progressWrap.style.display = 'block';
+                modalProgressWrap.style.display = 'block';
+                modalProgressText.style.display = 'block';
                 const pct = evt.percent || 0;
                 progressBar.style.width = `${pct}%`;
+                modalProgressBar.style.width = `${pct}%`;
                 installBtn.disabled = true;
-                if (evt.total_mb > 0) {
-                    installBtn.innerText = `⏳ Đang tải ${pct}% (${evt.downloaded_mb}/${evt.total_mb} MB)`;
-                } else {
-                    installBtn.innerText = `⏳ Đang tải ${pct}%`;
-                }
+                modalBtn.disabled = true;
+                laterBtn.disabled = true;
+                const statusTxt = evt.total_mb > 0
+                    ? `⏳ Đang tải ${pct}% (${evt.downloaded_mb}/${evt.total_mb} MB)`
+                    : `⏳ Đang tải ${pct}%`;
+                installBtn.innerText = statusTxt;
+                modalBtn.innerText = '⏳ Đang tải...';
+                modalProgressText.innerText = statusTxt;
+                modalProgressText.style.color = '#108042';
             } else if (evt.type === 'update_ready') {
                 progressWrap.style.display = 'block';
                 progressBar.style.width = '100%';
+                modalProgressWrap.style.display = 'block';
+                modalProgressBar.style.width = '100%';
+                modalProgressText.style.display = 'block';
                 installBtn.disabled = true;
+                modalBtn.disabled = true;
+                laterBtn.disabled = true;
                 installBtn.innerText = '🚀 Đang cài đặt...';
-                desc.innerText = `Đang khởi chạy bộ cài v${evt.version} và tự động mở lại ứng dụng...`;
+                modalBtn.innerText = '🚀 Đang cài đặt...';
+                const msg = `Đang khởi chạy bộ cài v${evt.version} và tự động mở lại ứng dụng...`;
+                desc.innerText = msg;
+                modalProgressText.innerText = msg;
             } else if (evt.type === 'update_error') {
                 installBtn.disabled = false;
+                modalBtn.disabled = false;
+                laterBtn.disabled = false;
                 installBtn.innerText = '⬇️ Thử cập nhật lại';
-                desc.innerText = `⚠️ Lỗi tải bản cập nhật: ${evt.message || 'Không rõ nguyên nhân'}`;
+                modalBtn.innerText = '⬇️ Thử lại';
+                const errMsg = `⚠️ Lỗi tải bản cập nhật: ${evt.message || 'Không rõ nguyên nhân'}`;
+                desc.innerText = errMsg;
+                modalProgressText.style.display = 'block';
+                modalProgressText.innerText = errMsg;
+                modalProgressText.style.color = '#b91c1c';
             }
         };
     </script>

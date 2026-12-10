@@ -1,6 +1,6 @@
 ; Script tạo bộ cài cho BP Auto Gach No
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.3"
+  #define MyAppVersion "1.1.4"
 #endif
 #define MyAppName "BP Auto Gach No"
 #define MyAppPublisher "CMTHANG"
@@ -16,8 +16,8 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
-; Tạo file Setup_v1.1.3.exe
-OutputBaseFilename=BPAutoGachNo_Setup_v1.1.3
+; Tạo file Setup_v1.1.4.exe
+OutputBaseFilename=BPAutoGachNo_Setup_v{#MyAppVersion}
 SetupIconFile={#MyAppIconName}
 Compression=lzma
 SolidCompression=yes
