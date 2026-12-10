@@ -2,8 +2,6 @@
 <html>
 <head>
     <title>Khaservice Automation - ITKHA</title>
-    <script src="https://cdn.jsdelivr.net/npm/handsontable/dist/handsontable.full.min.js"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/handsontable/dist/handsontable.full.min.css">
     <style>
         body { font-family: sans-serif; padding: 10px; background: #f0f2f5; margin: 0; }
         .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); width: calc(100% - 60px); margin: 10px auto; }
@@ -16,7 +14,62 @@
             position: absolute; right: 10px; cursor: pointer; color: #555;
             user-select: none; font-size: 14px; font-weight: bold;
         }
-        #example { margin-top: 15px; width: 100%; }
+        .sheet-wrap { position: relative; height: 400px; margin-top: 15px; overflow-y: auto; overflow-x: hidden; border: 1px solid #d4d4d4; border-radius: 4px; background: white; }
+        .data-sheet { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+        .data-sheet th { position: sticky; top: 0; z-index: 4; padding: 9px; background: #f3f4f6; border: 1px solid #d4d4d4; text-align: center; color: #333; user-select: none; }
+        .data-sheet .row-number { position: static; width: 42px; padding: 0; background: #f8f8f8; color: #777; font-weight: normal; user-select: none; }
+        .data-sheet thead .row-number { position: sticky; top: 0; z-index: 4; }
+        .data-sheet td { height: 30px; padding: 0; border: 1px solid #ddd; }
+        .data-sheet input { width: 100%; height: 30px; padding: 5px 7px; border: 0; outline: 0; box-sizing: border-box; font: inherit; background: transparent; }
+        .data-sheet input:focus { background: #f2fbf6; }
+        .selection-box {
+            position: absolute;
+            pointer-events: none;
+            border: 2px solid #108042;
+            box-sizing: border-box;
+            z-index: 2;
+            display: none;
+        }
+        .selection-box.is-multi {
+            background: rgba(16, 128, 66, 0.08);
+        }
+        .fill-handle {
+            position: absolute;
+            right: -1px;
+            bottom: -4px;
+            width: 9px;
+            height: 9px;
+            background: #108042;
+            border: 1.5px solid #ffffff;
+            box-sizing: border-box;
+            cursor: crosshair;
+            pointer-events: auto;
+            z-index: 3;
+        }
+        .fill-handle::after {
+            content: '';
+            position: absolute;
+            top: -6px;
+            bottom: -6px;
+            left: -10px;
+            right: 0;
+        }
+        .fill-preview {
+            position: absolute;
+            pointer-events: none;
+            border: 2px dashed #108042;
+            background: rgba(16, 128, 66, 0.12);
+            box-sizing: border-box;
+            z-index: 2;
+            display: none;
+        }
+        body.is-sheet-dragging, body.is-sheet-dragging * {
+            user-select: none !important;
+        }
+        body.is-fill-dragging, body.is-fill-dragging * {
+            cursor: crosshair !important;
+        }
+        .data-hint { margin: 8px 0 0; color: #555; font-size: 13px; }
         .btn {
             background: #108042; color: white; border: none; padding: 12px 30px;
             border-radius: 50px; cursor: pointer; font-weight: bold; font-size: 18px;
@@ -24,8 +77,31 @@
         }
         .btn:hover { background: #0d6b35; transform: scale(1.02); }
         .status { margin-top: 10px; color: #555; font-style: italic; font-weight: bold; text-align: center; }   
-        .header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+        .header-title-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         h2 { margin: 0; color: #108042; }
+        .btn-check-update {
+            background: #eef6f1; color: #108042; border: 1px solid #b7dec7;
+            padding: 4px 10px; border-radius: 999px; cursor: pointer;
+            font-size: 12px; font-weight: 600; transition: 0.2s;
+        }
+        .btn-check-update:hover { background: #dff0e6; }
+        .btn-check-update:disabled { opacity: 0.6; cursor: not-allowed; }
+        .update-check-note { font-size: 12px; color: #555; }
+        .update-banner {
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            background: #fff8e6; border: 1px solid #f5d076; border-left: 5px solid #e6a100;
+            border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px;
+        }
+        .update-banner-info { flex: 1; display: flex; flex-direction: column; gap: 4px; color: #5c4300; }
+        .update-progress-wrap { width: 100%; height: 6px; background: #f3e2b3; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+        .update-progress-bar { width: 0%; height: 100%; background: #108042; transition: width 0.15s ease; }
+        .btn-update-now {
+            background: #e6a100; color: #fff; border: none; padding: 8px 16px;
+            border-radius: 999px; cursor: pointer; font-weight: bold; font-size: 13px; white-space: nowrap;
+        }
+        .btn-update-now:hover { background: #cc8f00; }
+        .btn-update-now:disabled { opacity: 0.7; cursor: not-allowed; }
         .remember-me { display: flex; align-items: center; gap: 5px; font-size: 14px; margin-top: -10px; margin-bottom: 10px; color: #555; }
         .footer-info { margin-top: 20px; text-align: center; font-size: 12px; color: #888; border-top: 1px solid #eee; padding-top: 10px; }
     </style>
@@ -33,8 +109,23 @@
 <body>
     <div class="container">
         <div class="header-flex">
-            <h2>🤖 BP Auto Gach No - v1.1.2</h2>
+            <div class="header-title-wrap">
+                <h2>🤖 BP Auto Gach No - <span id="appVersionBadge">v1.1.3</span></h2>
+                <button type="button" class="btn-check-update" id="btnCheckUpdate" onclick="checkForUpdates()">🔄 Kiểm tra cập nhật</button>
+                <span id="updateCheckNote" class="update-check-note"></span>
+            </div>
             <div id="status" class="status">Sẵn sàng...</div>
+        </div>
+
+        <div id="updateBanner" class="update-banner" style="display: none;">
+            <div class="update-banner-info">
+                <strong id="updateBannerTitle">🎉 Đã có bản cập nhật mới!</strong>
+                <span id="updateBannerDesc"></span>
+                <div id="updateProgressWrap" class="update-progress-wrap" style="display: none;">
+                    <div id="updateProgressBar" class="update-progress-bar"></div>
+                </div>
+            </div>
+            <button type="button" id="btnInstallUpdate" class="btn-update-now" onclick="installUpdate()">⬇️ Cập nhật ngay</button>
         </div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
@@ -61,35 +152,475 @@
             2. Nhấn <b>BẮT ĐẦU CHẠY</b> để hệ thống tự động thực hiện.
         </p>
 
-        <div id="example"></div>
+        <div class="sheet-wrap" id="sheetWrap">
+            <table class="data-sheet" id="dataSheet">
+                <thead><tr><th class="row-number"></th><th>Căn hộ</th><th>Tháng (MM/YYYY)</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <div class="fill-preview" id="fillPreview"></div>
+            <div class="selection-box" id="selectionBox">
+                <div class="fill-handle" id="fillHandle" title="Kéo xuống để áp dụng dữ liệu (hoặc nháy đúp để tự điền theo cột bên cạnh)"></div>
+            </div>
+        </div>
+        <p class="data-hint">Dán vùng 2 cột từ Excel vào ô đầu tiên. Kéo ô vuông nhỏ ở góc dưới bên phải ô (hoặc nháy đúp / nhấn Ctrl+D) để điền nhanh xuống các dòng dưới; hỗ trợ Ctrl+Z hoàn tác.</p>
         <button class="btn" onclick="startProcess()">🚀 BẮT ĐẦU CHẠY</button>
         
         <div class="footer-info">
-            Phiên bản v1.1.2 | Nguồn: CMTHANG | itkhaservice.github.io
+            <span id="footerVersion">Phiên bản v1.1.3</span> | Nguồn: CMTHANG | itkhaservice.github.io
         </div>
     </div>
 
     <script>
         // Tải thông tin đã lưu nếu có
-        window.addEventListener('DOMContentLoaded', () => {
+        window.addEventListener('DOMContentLoaded', async () => {
             const savedEmail = localStorage.getItem('itkha_email');
             const savedPass = localStorage.getItem('itkha_pass');
             if (savedEmail) document.getElementById('email').value = savedEmail;
             if (savedPass) document.getElementById('password').value = savedPass;
+
+            if (window.py_get_app_info) {
+                try {
+                    const info = await window.py_get_app_info();
+                    if (info && info.version) {
+                        document.getElementById('appVersionBadge').innerText = `v${info.version}`;
+                        document.getElementById('footerVersion').innerText = `Phiên bản v${info.version}`;
+                    }
+                } catch (e) {}
+            }
         });
 
-        const initialData = Array.from({ length: 1000 }, () => ['', '']);
-        const container = document.getElementById('example');
-        const hot = new Handsontable(container, {
-            data: initialData,
-            colHeaders: ['Căn hộ', 'Tháng (MM/YYYY)'],
-            rowHeaders: true,
-            width: '100%',
-            height: 400,
-            stretchH: 'all',
-            contextMenu: true,
-            licenseKey: 'non-commercial-and-evaluation'
-        });
+        const rowCount = 1000;
+        const colCount = 2;
+        const cells = Array.from({ length: rowCount }, () => new Array(colCount));
+        const cellTds = Array.from({ length: rowCount }, () => new Array(colCount));
+
+        const sheetWrap = document.getElementById('sheetWrap');
+        const dataSheet = document.getElementById('dataSheet');
+        const selectionBox = document.getElementById('selectionBox');
+        const fillHandle = document.getElementById('fillHandle');
+        const fillPreview = document.getElementById('fillPreview');
+
+        const selection = { anchorRow: 0, anchorCol: 0, focusRow: 0, focusCol: 0, active: false };
+        const undoStack = [];
+        let rangeDrag = null;
+        let fillDrag = null;
+        let autoScrollTimer = null;
+        let lastPointer = { clientX: 0, clientY: 0 };
+
+        function clamp(val, min, max) {
+            return Math.max(min, Math.min(max, val));
+        }
+
+        function createDataSheet() {
+            const tbody = dataSheet.querySelector('tbody');
+            const rows = document.createDocumentFragment();
+            for (let row = 0; row < rowCount; row += 1) {
+                const tr = document.createElement('tr');
+                const th = document.createElement('th');
+                th.className = 'row-number';
+                th.scope = 'row';
+                th.textContent = row + 1;
+                tr.appendChild(th);
+
+                for (let col = 0; col < colCount; col += 1) {
+                    const td = document.createElement('td');
+                    const input = document.createElement('input');
+                    input.dataset.row = row;
+                    input.dataset.col = col;
+                    input.setAttribute('aria-label', `${col === 0 ? 'Căn hộ' : 'Tháng'} dòng ${row + 1}`);
+                    td.appendChild(input);
+                    tr.appendChild(td);
+                    cells[row][col] = input;
+                    cellTds[row][col] = td;
+                }
+                rows.appendChild(tr);
+            }
+            tbody.appendChild(rows);
+        }
+
+        function getExcelData() {
+            const rows = [];
+            for (let row = 0; row < rowCount; row += 1) {
+                const apartment = cells[row][0].value.trim();
+                const month = cells[row][1].value.trim();
+                if (apartment) rows.push([apartment, month]);
+            }
+            return rows;
+        }
+
+        function getSelectionBounds() {
+            return {
+                minRow: Math.min(selection.anchorRow, selection.focusRow),
+                maxRow: Math.max(selection.anchorRow, selection.focusRow),
+                minCol: Math.min(selection.anchorCol, selection.focusCol),
+                maxCol: Math.max(selection.anchorCol, selection.focusCol)
+            };
+        }
+
+        function positionOverlay(el, minRow, maxRow, minCol, maxCol) {
+            const firstTd = cellTds[minRow][minCol];
+            const lastTd = cellTds[maxRow][maxCol];
+            const wrapRect = sheetWrap.getBoundingClientRect();
+            const firstRect = firstTd.getBoundingClientRect();
+            const lastRect = lastTd.getBoundingClientRect();
+
+            el.style.left = `${firstRect.left - wrapRect.left - sheetWrap.clientLeft + sheetWrap.scrollLeft}px`;
+            el.style.top = `${firstRect.top - wrapRect.top - sheetWrap.clientTop + sheetWrap.scrollTop}px`;
+            el.style.width = `${lastRect.right - firstRect.left}px`;
+            el.style.height = `${lastRect.bottom - firstRect.top}px`;
+            el.style.display = 'block';
+        }
+
+        function updateSelectionOverlay() {
+            if (!selection.active) {
+                selectionBox.style.display = 'none';
+                return;
+            }
+            const { minRow, maxRow, minCol, maxCol } = getSelectionBounds();
+            positionOverlay(selectionBox, minRow, maxRow, minCol, maxCol);
+            selectionBox.classList.toggle('is-multi', minRow !== maxRow || minCol !== maxCol);
+        }
+
+        function selectRange(anchorRow, anchorCol, focusRow, focusCol, shouldFocus = false) {
+            selection.anchorRow = clamp(anchorRow, 0, rowCount - 1);
+            selection.anchorCol = clamp(anchorCol, 0, colCount - 1);
+            selection.focusRow = clamp(focusRow, 0, rowCount - 1);
+            selection.focusCol = clamp(focusCol, 0, colCount - 1);
+            selection.active = true;
+            updateSelectionOverlay();
+            if (shouldFocus) {
+                const targetInput = cells[selection.focusRow][selection.focusCol];
+                targetInput.focus({ preventScroll: true });
+                ensureCellVisible(selection.focusRow, selection.focusCol);
+            }
+        }
+
+        function ensureCellVisible(row, col) {
+            const td = cellTds[row][col];
+            const headerHeight = dataSheet.querySelector('thead').offsetHeight;
+            const tdTop = td.offsetTop;
+            const tdBottom = tdTop + td.offsetHeight;
+            if (tdTop < sheetWrap.scrollTop + headerHeight) {
+                sheetWrap.scrollTop = Math.max(0, tdTop - headerHeight);
+            } else if (tdBottom > sheetWrap.scrollTop + sheetWrap.clientHeight) {
+                sheetWrap.scrollTop = tdBottom - sheetWrap.clientHeight;
+            }
+        }
+
+        function setCellValue(row, col, value, changes) {
+            const input = cells[row][col];
+            if (input.value !== value) {
+                changes.push({ row, col, oldValue: input.value, newValue: value });
+                input.value = value;
+            }
+        }
+
+        function commitChanges(changes) {
+            if (changes.length === 0) return;
+            undoStack.push(changes);
+            if (undoStack.length > 50) undoStack.shift();
+        }
+
+        function undoLastChange() {
+            const changes = undoStack.pop();
+            if (!changes || changes.length === 0) return;
+            let minRow = rowCount - 1, maxRow = 0, minCol = colCount - 1, maxCol = 0;
+            changes.forEach(({ row, col, oldValue }) => {
+                cells[row][col].value = oldValue;
+                minRow = Math.min(minRow, row);
+                maxRow = Math.max(maxRow, row);
+                minCol = Math.min(minCol, col);
+                maxCol = Math.max(maxCol, col);
+            });
+            selectRange(minRow, minCol, maxRow, maxCol, true);
+        }
+
+        function applyFillRange(src, target) {
+            const changes = [];
+            const srcHeight = src.maxRow - src.minRow + 1;
+            const srcWidth = src.maxCol - src.minCol + 1;
+
+            if (target.maxRow > src.maxRow || target.minRow < src.minRow) {
+                for (let c = src.minCol; c <= src.maxCol; c += 1) {
+                    const values = [];
+                    for (let r = src.minRow; r <= src.maxRow; r += 1) {
+                        values.push(cells[r][c].value);
+                    }
+                    for (let r = target.minRow; r <= target.maxRow; r += 1) {
+                        if (r >= src.minRow && r <= src.maxRow) continue;
+                        const offset = ((r - src.minRow) % srcHeight + srcHeight) % srcHeight;
+                        setCellValue(r, c, values[offset], changes);
+                    }
+                }
+            } else if (target.maxCol > src.maxCol || target.minCol < src.minCol) {
+                for (let r = src.minRow; r <= src.maxRow; r += 1) {
+                    const values = [];
+                    for (let c = src.minCol; c <= src.maxCol; c += 1) {
+                        values.push(cells[r][c].value);
+                    }
+                    for (let c = target.minCol; c <= target.maxCol; c += 1) {
+                        if (c >= src.minCol && c <= src.maxCol) continue;
+                        const offset = ((c - src.minCol) % srcWidth + srcWidth) % srcWidth;
+                        setCellValue(r, c, values[offset], changes);
+                    }
+                }
+            }
+            commitChanges(changes);
+        }
+
+        function getCellFromPoint(clientX, clientY) {
+            const el = document.elementFromPoint(clientX, clientY);
+            const td = el?.closest('#dataSheet tbody td');
+            if (td) {
+                const input = td.querySelector('input');
+                return { row: Number(input.dataset.row), col: Number(input.dataset.col) };
+            }
+
+            const wrapRect = sheetWrap.getBoundingClientRect();
+            const headerHeight = dataSheet.querySelector('thead').offsetHeight;
+            const rowHeight = cellTds[0][0].offsetHeight || 30;
+            const clampedY = clamp(clientY, wrapRect.top + headerHeight, wrapRect.bottom - 1);
+            const yInTable = clampedY - wrapRect.top - headerHeight + sheetWrap.scrollTop;
+            const row = clamp(Math.floor(yInTable / rowHeight), 0, rowCount - 1);
+
+            let col = 0;
+            const col1Left = cellTds[0][1].getBoundingClientRect().left;
+            if (clientX >= col1Left) col = 1;
+            return { row, col };
+        }
+
+        function updateFillDragAtPoint(clientX, clientY) {
+            if (!fillDrag) return;
+            const target = getCellFromPoint(clientX, clientY);
+            const { src } = fillDrag;
+
+            let minRow = src.minRow, maxRow = src.maxRow;
+            let minCol = src.minCol, maxCol = src.maxCol;
+
+            const rowDelta = target.row < src.minRow
+                ? src.minRow - target.row
+                : target.row > src.maxRow ? target.row - src.maxRow : 0;
+            const colDelta = target.col < src.minCol
+                ? src.minCol - target.col
+                : target.col > src.maxCol ? target.col - src.maxCol : 0;
+
+            if (rowDelta >= colDelta) {
+                minRow = Math.min(src.minRow, target.row);
+                maxRow = Math.max(src.maxRow, target.row);
+            } else {
+                minCol = Math.min(src.minCol, target.col);
+                maxCol = Math.max(src.maxCol, target.col);
+            }
+
+            fillDrag.preview = { minRow, maxRow, minCol, maxCol };
+            positionOverlay(fillPreview, minRow, maxRow, minCol, maxCol);
+        }
+
+        function startAutoScrollLoop() {
+            if (autoScrollTimer) return;
+            autoScrollTimer = setInterval(() => {
+                if (!fillDrag && !rangeDrag?.active) return;
+                const wrapRect = sheetWrap.getBoundingClientRect();
+                const headerHeight = dataSheet.querySelector('thead').offsetHeight;
+                const edgeZone = 24;
+                let scrollStep = 0;
+
+                if (lastPointer.clientY > wrapRect.bottom - edgeZone) {
+                    scrollStep = Math.min(24, Math.ceil((lastPointer.clientY - (wrapRect.bottom - edgeZone)) / 2) + 4);
+                } else if (lastPointer.clientY < wrapRect.top + headerHeight + edgeZone) {
+                    scrollStep = -Math.min(24, Math.ceil((wrapRect.top + headerHeight + edgeZone - lastPointer.clientY) / 2) + 4);
+                }
+
+                if (scrollStep !== 0) {
+                    sheetWrap.scrollTop += scrollStep;
+                    if (fillDrag) {
+                        updateFillDragAtPoint(lastPointer.clientX, lastPointer.clientY);
+                    } else if (rangeDrag?.active) {
+                        const target = getCellFromPoint(lastPointer.clientX, lastPointer.clientY);
+                        selectRange(rangeDrag.startRow, rangeDrag.startCol, target.row, target.col);
+                    }
+                }
+            }, 30);
+        }
+
+        function stopAutoScrollLoop() {
+            if (autoScrollTimer) {
+                clearInterval(autoScrollTimer);
+                autoScrollTimer = null;
+            }
+        }
+
+        function pasteExcelData(event) {
+            const input = event.target.closest('#dataSheet input');
+            if (!input) return;
+
+            const startRow = Number(input.dataset.row);
+            const startCol = Number(input.dataset.col);
+            let text = event.clipboardData.getData('text/plain').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+            if (text.endsWith('\n')) text = text.slice(0, -1);
+
+            const bounds = getSelectionBounds();
+            const isMultiCell = bounds.minRow !== bounds.maxRow || bounds.minCol !== bounds.maxCol;
+            const isGridText = text.includes('\t') || text.includes('\n');
+
+            if (!isGridText && !isMultiCell) return;
+
+            event.preventDefault();
+            const changes = [];
+            if (!isGridText && isMultiCell) {
+                const value = text.trim();
+                for (let r = bounds.minRow; r <= bounds.maxRow; r += 1) {
+                    for (let c = bounds.minCol; c <= bounds.maxCol; c += 1) {
+                        setCellValue(r, c, value, changes);
+                    }
+                }
+            } else {
+                const lines = text.split('\n');
+                let maxWrittenRow = startRow;
+                let maxWrittenCol = startCol;
+                lines.forEach((line, rowOffset) => {
+                    line.split('\t').forEach((value, colOffset) => {
+                        const row = startRow + rowOffset;
+                        const col = startCol + colOffset;
+                        if (row < rowCount && col < colCount) {
+                            setCellValue(row, col, value.trim(), changes);
+                            maxWrittenRow = Math.max(maxWrittenRow, row);
+                            maxWrittenCol = Math.max(maxWrittenCol, col);
+                        }
+                    });
+                });
+                selectRange(startRow, startCol, maxWrittenRow, maxWrittenCol);
+            }
+            commitChanges(changes);
+        }
+
+        function copySelectedCells(event) {
+            if (!selection.active) return;
+            const bounds = getSelectionBounds();
+            const isMultiCell = bounds.minRow !== bounds.maxRow || bounds.minCol !== bounds.maxCol;
+            const activeInput = document.activeElement;
+            if (!isMultiCell && activeInput && activeInput.selectionStart !== activeInput.selectionEnd) {
+                return;
+            }
+
+            const lines = [];
+            for (let r = bounds.minRow; r <= bounds.maxRow; r += 1) {
+                const cols = [];
+                for (let c = bounds.minCol; c <= bounds.maxCol; c += 1) {
+                    cols.push(cells[r][c].value);
+                }
+                lines.push(cols.join('\t'));
+            }
+            event.preventDefault();
+            event.clipboardData.setData('text/plain', lines.join('\n'));
+        }
+
+        function fillDownWithShortcut() {
+            if (!selection.active) return;
+            const bounds = getSelectionBounds();
+            if (bounds.maxRow > bounds.minRow) {
+                const src = { minRow: bounds.minRow, maxRow: bounds.minRow, minCol: bounds.minCol, maxCol: bounds.maxCol };
+                applyFillRange(src, bounds);
+            } else if (bounds.minRow > 0) {
+                const src = { minRow: bounds.minRow - 1, maxRow: bounds.minRow - 1, minCol: bounds.minCol, maxCol: bounds.maxCol };
+                applyFillRange(src, bounds);
+            }
+        }
+
+        function autoFillFromDoubleClick() {
+            if (!selection.active) return;
+            const bounds = getSelectionBounds();
+            if (bounds.minCol !== bounds.maxCol) return;
+
+            const adjCol = bounds.minCol === 0 ? 1 : 0;
+            let endRow = bounds.maxRow;
+            for (let r = bounds.maxRow + 1; r < rowCount; r += 1) {
+                if (cells[r][adjCol].value.trim() === '') break;
+                endRow = r;
+            }
+            if (endRow <= bounds.maxRow) return;
+
+            const target = { minRow: bounds.minRow, maxRow: endRow, minCol: bounds.minCol, maxCol: bounds.maxCol };
+            applyFillRange(bounds, target);
+            selectRange(bounds.minRow, bounds.minCol, endRow, bounds.maxCol, false);
+            cells[bounds.minRow][bounds.minCol].focus({ preventScroll: true });
+        }
+
+        function handleSheetKeydown(event) {
+            const input = event.target.closest('#dataSheet input');
+            if (!input) return;
+
+            const row = Number(input.dataset.row);
+            const col = Number(input.dataset.col);
+            const mod = event.ctrlKey || event.metaKey;
+
+            if (mod && event.key.toLowerCase() === 'd') {
+                event.preventDefault();
+                fillDownWithShortcut();
+                return;
+            }
+            if (mod && event.key.toLowerCase() === 'z') {
+                event.preventDefault();
+                undoLastChange();
+                return;
+            }
+
+            if (event.key === 'Delete' || event.key === 'Backspace') {
+                const bounds = getSelectionBounds();
+                if (bounds.minRow !== bounds.maxRow || bounds.minCol !== bounds.maxCol) {
+                    event.preventDefault();
+                    const changes = [];
+                    for (let r = bounds.minRow; r <= bounds.maxRow; r += 1) {
+                        for (let c = bounds.minCol; c <= bounds.maxCol; c += 1) {
+                            setCellValue(r, c, '', changes);
+                        }
+                    }
+                    commitChanges(changes);
+                    return;
+                }
+            }
+
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                const nextRow = clamp(row + (event.shiftKey ? -1 : 1), 0, rowCount - 1);
+                selectRange(nextRow, col, nextRow, col, true);
+                return;
+            }
+
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                const delta = event.key === 'ArrowUp' ? -1 : 1;
+                if (event.shiftKey) {
+                    selectRange(selection.anchorRow, selection.anchorCol, selection.focusRow + delta, selection.focusCol, false);
+                    ensureCellVisible(selection.focusRow, selection.focusCol);
+                } else {
+                    const nextRow = clamp(row + delta, 0, rowCount - 1);
+                    selectRange(nextRow, col, nextRow, col, true);
+                }
+                return;
+            }
+
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                const delta = event.key === 'ArrowLeft' ? -1 : 1;
+                if (event.shiftKey) {
+                    const bounds = getSelectionBounds();
+                    if (bounds.minRow !== bounds.maxRow || bounds.minCol !== bounds.maxCol) {
+                        event.preventDefault();
+                        selectRange(selection.anchorRow, selection.anchorCol, selection.focusRow, selection.focusCol + delta, false);
+                        return;
+                    }
+                }
+                const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+                const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+                if ((delta < 0 && atStart) || (delta > 0 && atEnd)) {
+                    const nextCol = col + delta;
+                    if (nextCol >= 0 && nextCol < colCount) {
+                        event.preventDefault();
+                        selectRange(row, nextCol, row, nextCol, true);
+                    }
+                }
+            }
+        }
 
         function togglePassword() {
             const passwordInput = document.getElementById('password');
@@ -103,11 +634,119 @@
             }
         }
 
+        createDataSheet();
+
+        dataSheet.addEventListener('focusin', (event) => {
+            const input = event.target.closest('input');
+            if (!input || rangeDrag || fillDrag) return;
+            const row = Number(input.dataset.row);
+            const col = Number(input.dataset.col);
+            const bounds = getSelectionBounds();
+            const insideCurrent = selection.active &&
+                row >= bounds.minRow && row <= bounds.maxRow &&
+                col >= bounds.minCol && col <= bounds.maxCol;
+            if (!insideCurrent || (bounds.minRow === bounds.maxRow && bounds.minCol === bounds.maxCol)) {
+                selectRange(row, col, row, col);
+            }
+        });
+
+        dataSheet.addEventListener('mousedown', (event) => {
+            if (event.button !== 0) return;
+            const td = event.target.closest('tbody td');
+            const input = td?.querySelector('input');
+            if (!input) return;
+            const row = Number(input.dataset.row);
+            const col = Number(input.dataset.col);
+
+            if (event.shiftKey && selection.active) {
+                event.preventDefault();
+                selectRange(selection.anchorRow, selection.anchorCol, row, col);
+                cells[selection.anchorRow][selection.anchorCol].focus({ preventScroll: true });
+                return;
+            }
+
+            rangeDrag = { startRow: row, startCol: col, active: false };
+            lastPointer = { clientX: event.clientX, clientY: event.clientY };
+            selectRange(row, col, row, col);
+        });
+
+        fillHandle.addEventListener('mousedown', (event) => {
+            if (event.button !== 0 || !selection.active) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const bounds = getSelectionBounds();
+            fillDrag = { src: bounds, preview: bounds };
+            lastPointer = { clientX: event.clientX, clientY: event.clientY };
+            document.body.classList.add('is-sheet-dragging', 'is-fill-dragging');
+            positionOverlay(fillPreview, bounds.minRow, bounds.maxRow, bounds.minCol, bounds.maxCol);
+            startAutoScrollLoop();
+        });
+
+        fillHandle.addEventListener('dblclick', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            autoFillFromDoubleClick();
+        });
+
+        document.addEventListener('mousemove', (event) => {
+            lastPointer = { clientX: event.clientX, clientY: event.clientY };
+            if (fillDrag) {
+                updateFillDragAtPoint(event.clientX, event.clientY);
+                return;
+            }
+            if (rangeDrag) {
+                const target = getCellFromPoint(event.clientX, event.clientY);
+                if (!rangeDrag.active && (target.row !== rangeDrag.startRow || target.col !== rangeDrag.startCol)) {
+                    rangeDrag.active = true;
+                    document.body.classList.add('is-sheet-dragging');
+                    startAutoScrollLoop();
+                }
+                if (rangeDrag.active) {
+                    window.getSelection()?.removeAllRanges();
+                    selectRange(rangeDrag.startRow, rangeDrag.startCol, target.row, target.col);
+                }
+            }
+        });
+
+        document.addEventListener('mouseup', () => {
+            if (fillDrag) {
+                const { src, preview } = fillDrag;
+                fillDrag = null;
+                stopAutoScrollLoop();
+                fillPreview.style.display = 'none';
+                document.body.classList.remove('is-sheet-dragging', 'is-fill-dragging');
+
+                if (preview.minRow !== src.minRow || preview.maxRow !== src.maxRow ||
+                    preview.minCol !== src.minCol || preview.maxCol !== src.maxCol) {
+                    applyFillRange(src, preview);
+                    selectRange(preview.minRow, preview.minCol, preview.maxRow, preview.maxCol);
+                }
+                cells[selection.anchorRow][selection.anchorCol].focus({ preventScroll: true });
+                return;
+            }
+
+            if (rangeDrag) {
+                const wasDragging = rangeDrag.active;
+                rangeDrag = null;
+                stopAutoScrollLoop();
+                document.body.classList.remove('is-sheet-dragging');
+                if (wasDragging) {
+                    window.getSelection()?.removeAllRanges();
+                    cells[selection.anchorRow][selection.anchorCol].focus({ preventScroll: true });
+                }
+            }
+        });
+
+        window.addEventListener('resize', updateSelectionOverlay);
+        dataSheet.addEventListener('paste', pasteExcelData);
+        dataSheet.addEventListener('copy', copySelectedCells);
+        dataSheet.addEventListener('keydown', handleSheetKeydown);
+
         async function startProcess() {
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
             const remember = document.getElementById('remember').checked;
-            const hotData = hot.getData().filter(row => row[0] && row[0].toString().trim() !== '');
+            const hotData = getExcelData();
 
             if (!email || !password) {
                 alert('Vui lòng nhập Email và Mật khẩu!');
@@ -145,6 +784,83 @@
             statusEl.innerText = msg;
             statusEl.style.color = color;
         }
+
+        async function checkForUpdates() {
+            if (!window.py_check_update) return;
+            const btn = document.getElementById('btnCheckUpdate');
+            const note = document.getElementById('updateCheckNote');
+            btn.disabled = true;
+            note.innerText = 'Đang kiểm tra...';
+            note.style.color = '#555';
+            try {
+                await window.py_check_update();
+            } catch (err) {
+                btn.disabled = false;
+                note.innerText = 'Lỗi kiểm tra';
+                note.style.color = 'red';
+            }
+        }
+
+        async function installUpdate() {
+            if (!window.py_install_update) return;
+            const btn = document.getElementById('btnInstallUpdate');
+            btn.disabled = true;
+            btn.innerText = '⏳ Đang chuẩn bị...';
+            await window.py_install_update();
+        }
+
+        window.onPyUpdateEvent = function(evt) {
+            if (!evt) return;
+            const checkBtn = document.getElementById('btnCheckUpdate');
+            const note = document.getElementById('updateCheckNote');
+            const banner = document.getElementById('updateBanner');
+            const title = document.getElementById('updateBannerTitle');
+            const desc = document.getElementById('updateBannerDesc');
+            const progressWrap = document.getElementById('updateProgressWrap');
+            const progressBar = document.getElementById('updateProgressBar');
+            const installBtn = document.getElementById('btnInstallUpdate');
+
+            if (evt.type === 'update_status') {
+                checkBtn.disabled = false;
+                const d = evt.data || {};
+                if (d.ok && d.has_update) {
+                    banner.style.display = 'flex';
+                    title.innerText = `🎉 Đã có bản cập nhật mới v${d.latest_version} (hiện tại: v${d.current_version})`;
+                    const sizeMb = d.asset_size ? ` • ${(d.asset_size / (1024 * 1024)).toFixed(1)} MB` : '';
+                    desc.innerText = (d.release_notes ? d.release_notes.split('\n')[0] : 'Nhấn "Cập nhật ngay" để tải và cài đặt tự động.') + sizeMb;
+                    note.innerText = '';
+                } else if (evt.manual) {
+                    if (d.ok) {
+                        note.innerText = d.no_release ? 'Chưa có bản phát hành trên GitHub.' : '✓ Đang dùng bản mới nhất';
+                        note.style.color = '#108042';
+                    } else {
+                        note.innerText = `⚠️ Không kiểm tra được (${d.error || 'Lỗi mạng'})`;
+                        note.style.color = '#b45309';
+                    }
+                }
+            } else if (evt.type === 'update_progress') {
+                banner.style.display = 'flex';
+                progressWrap.style.display = 'block';
+                const pct = evt.percent || 0;
+                progressBar.style.width = `${pct}%`;
+                installBtn.disabled = true;
+                if (evt.total_mb > 0) {
+                    installBtn.innerText = `⏳ Đang tải ${pct}% (${evt.downloaded_mb}/${evt.total_mb} MB)`;
+                } else {
+                    installBtn.innerText = `⏳ Đang tải ${pct}%`;
+                }
+            } else if (evt.type === 'update_ready') {
+                progressWrap.style.display = 'block';
+                progressBar.style.width = '100%';
+                installBtn.disabled = true;
+                installBtn.innerText = '🚀 Đang cài đặt...';
+                desc.innerText = `Đang khởi chạy bộ cài v${evt.version} và tự động mở lại ứng dụng...`;
+            } else if (evt.type === 'update_error') {
+                installBtn.disabled = false;
+                installBtn.innerText = '⬇️ Thử cập nhật lại';
+                desc.innerText = `⚠️ Lỗi tải bản cập nhật: ${evt.message || 'Không rõ nguyên nhân'}`;
+            }
+        };
     </script>
 </body>
 </html>

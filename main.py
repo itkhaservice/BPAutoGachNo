@@ -1,10 +1,16 @@
 import os
+import re
 import sys
 import time
 import json
 import queue
+import tempfile
+import threading
 import subprocess
+import urllib.request
+import urllib.error
 from playwright.sync_api import sync_playwright
+from version import APP_VERSION, GITHUB_REPO
 
 def resource_path(relative_path):
     try:
@@ -53,11 +59,153 @@ def find_chrome_executable():
                 return exe_path
     return None
 
+def parse_version(ver_str):
+    """Chuyển chuỗi version (vd 'v1.1.3.2') thành tuple số nguyên để so sánh."""
+    nums = re.findall(r"\d+", str(ver_str))
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def fetch_latest_release():
+    """Kiểm tra bản phát hành mới nhất trên GitHub Releases."""
+    api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+    req = urllib.request.Request(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": f"BPAutoGachNo/{APP_VERSION}",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            release = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {
+                "ok": True,
+                "has_update": False,
+                "no_release": True,
+                "current_version": APP_VERSION,
+            }
+        return {"ok": False, "error": f"HTTP {e.code}", "current_version": APP_VERSION}
+    except Exception as e:
+        return {"ok": False, "error": str(e), "current_version": APP_VERSION}
+
+    tag_name = release.get("tag_name") or ""
+    latest_version = tag_name.lstrip("vV").strip()
+    assets = release.get("assets") or []
+
+    setup_asset = None
+    for asset in assets:
+        name = asset.get("name", "")
+        if name.lower().startswith("bpautogachno_setup") and name.lower().endswith(".exe"):
+            setup_asset = asset
+            break
+    if not setup_asset:
+        for asset in assets:
+            if asset.get("name", "").lower().endswith(".exe"):
+                setup_asset = asset
+                break
+
+    has_update = (
+        bool(latest_version)
+        and parse_version(latest_version) > parse_version(APP_VERSION)
+        and setup_asset is not None
+    )
+
+    return {
+        "ok": True,
+        "has_update": has_update,
+        "current_version": APP_VERSION,
+        "latest_version": latest_version or APP_VERSION,
+        "release_notes": (release.get("body") or "").strip(),
+        "html_url": release.get("html_url") or "",
+        "asset_name": setup_asset.get("name") if setup_asset else "",
+        "asset_size": setup_asset.get("size", 0) if setup_asset else 0,
+        "download_url": setup_asset.get("browser_download_url") if setup_asset else "",
+    }
+
+
+def download_installer(download_url, asset_name, expected_size, latest_version, ui_queue, update_state):
+    """Tải bộ cài đặt mới từ GitHub Releases về thư mục tạm và báo tiến độ."""
+    update_dir = os.path.join(tempfile.gettempdir(), "BPAutoGachNo_Update")
+    os.makedirs(update_dir, exist_ok=True)
+    dest_path = os.path.join(update_dir, asset_name or f"BPAutoGachNo_Setup_v{latest_version}.exe")
+
+    req = urllib.request.Request(
+        download_url,
+        headers={"User-Agent": f"BPAutoGachNo/{APP_VERSION}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            total = int(resp.headers.get("Content-Length") or expected_size or 0)
+            downloaded = 0
+            last_reported_pct = -1
+            with open(dest_path, "wb") as f:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    if total > 0:
+                        pct = int(downloaded * 100 / total)
+                        if pct != last_reported_pct and (pct % 2 == 0 or pct == 100):
+                            last_reported_pct = pct
+                            ui_queue.put({
+                                "type": "update_progress",
+                                "percent": pct,
+                                "downloaded_mb": round(downloaded / (1024 * 1024), 1),
+                                "total_mb": round(total / (1024 * 1024), 1),
+                            })
+
+        if not os.path.exists(dest_path) or os.path.getsize(dest_path) == 0:
+            raise RuntimeError("File tai ve bi rong.")
+        if expected_size and os.path.getsize(dest_path) != expected_size:
+            raise RuntimeError("File tai ve chua day du dung luong.")
+
+        ui_queue.put({
+            "type": "update_ready",
+            "path": dest_path,
+            "version": latest_version,
+        })
+    except Exception as e:
+        update_state["is_updating"] = False
+        ui_queue.put({"type": "update_error", "message": str(e)})
+
+
+def launch_installer_and_exit(installer_path):
+    """Tạo script chạy bộ cài sau khi app hiện tại thoát hẳn để tránh khóa file."""
+    update_dir = os.path.dirname(installer_path)
+    bat_path = os.path.join(update_dir, "apply_update.bat")
+
+    dir_arg = ""
+    if getattr(sys, "frozen", False):
+        app_dir = os.path.dirname(sys.executable)
+        dir_arg = f' /DIR="{app_dir}"'
+
+    bat_content = (
+        "@echo off\n"
+        "timeout /t 2 /nobreak >nul\n"
+        f'start "" "{installer_path}" /SILENT /NORESTART{dir_arg}\n'
+    )
+    with open(bat_path, "w", encoding="utf-8") as f:
+        f.write(bat_content)
+
+    creation_flags = (
+        getattr(subprocess, "DETACHED_PROCESS", 0)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    )
+    subprocess.Popen(["cmd", "/c", bat_path], creationflags=creation_flags)
+
+
 def start_gui():
     # Tao Shortcut ngay khi mo
     create_desktop_shortcut()
 
     task_queue = queue.Queue()
+    ui_queue = queue.Queue()
+    state = {"running": True, "latest_release": None, "is_updating": False}
     chrome_exe = find_chrome_executable()
 
     # Tháº¿t láº­p biáº¿n mÃ´i trÆ°á»ng cho Playwright tÃ¬m trÃ¬nh duyá»‡t
@@ -94,14 +242,75 @@ def start_gui():
             task_queue.put({"email": email, "password": password, "data_list": data_list})
             return True
 
+        def check_update_async(manual=False):
+            def _worker():
+                info = fetch_latest_release()
+                if info.get("ok") and info.get("has_update"):
+                    state["latest_release"] = info
+                ui_queue.put({"type": "update_status", "manual": manual, "data": info})
+            threading.Thread(target=_worker, daemon=True).start()
+            return True
+
+        def handle_get_app_info():
+            return {
+                "version": APP_VERSION,
+                "repo": GITHUB_REPO,
+                "is_frozen": getattr(sys, "frozen", False),
+            }
+
+        def handle_check_update():
+            return check_update_async(manual=True)
+
+        def handle_install_update():
+            if state["is_updating"]:
+                return False
+            rel = state.get("latest_release")
+            if not rel or not rel.get("download_url"):
+                ui_queue.put({"type": "update_error", "message": "Khong tim thay link tai ban cap nhat."})
+                return False
+            state["is_updating"] = True
+            ui_queue.put({"type": "update_progress", "percent": 0, "downloaded_mb": 0, "total_mb": 0})
+            threading.Thread(
+                target=download_installer,
+                args=(
+                    rel["download_url"],
+                    rel.get("asset_name", ""),
+                    rel.get("asset_size", 0),
+                    rel.get("latest_version", ""),
+                    ui_queue,
+                    state,
+                ),
+                daemon=True,
+            ).start()
+            return True
+
         tab1.expose_function("py_start_automation", handle_start_click)
+        tab1.expose_function("py_get_app_info", handle_get_app_info)
+        tab1.expose_function("py_check_update", handle_check_update)
+        tab1.expose_function("py_install_update", handle_install_update)
         html_url = "file://" + resource_path("app_ui.html").replace("\\", "/")
         tab1.goto(html_url)
 
-        is_running = True
-        browser.on("disconnected", lambda: globals().update(is_running=False))
+        browser.on("disconnected", lambda: state.update(running=False))
+        check_update_async(manual=False)
 
-        while is_running:
+        while state["running"]:
+            while True:
+                try:
+                    evt = ui_queue.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    tab1.evaluate("(evt) => window.onPyUpdateEvent && window.onPyUpdateEvent(evt)", evt)
+                except Exception:
+                    pass
+                if evt.get("type") == "update_ready":
+                    launch_installer_and_exit(evt["path"])
+                    state["running"] = False
+                    break
+
+            if not state["running"]:
+                break
             try:
                 task = task_queue.get_nowait()
                 email, password, data_list = task["email"], task["password"], task["data_list"]

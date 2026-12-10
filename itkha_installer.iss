@@ -1,6 +1,8 @@
 ; Script tạo bộ cài cho BP Auto Gach No
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.3"
+#endif
 #define MyAppName "BP Auto Gach No"
-#define MyAppVersion "1.1.2"
 #define MyAppPublisher "CMTHANG"
 #define MyAppExeName "BPAutoGachNo.exe"
 #define MyAppIconName "Logo512.ico"
@@ -14,8 +16,8 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
-; Tạo file Setup_v1.1.2.exe
-OutputBaseFilename=BPAutoGachNo_Setup_v1.1.2
+; Tạo file Setup_v1.1.3.exe
+OutputBaseFilename=BPAutoGachNo_Setup_v1.1.3
 SetupIconFile={#MyAppIconName}
 Compression=lzma
 SolidCompression=yes
@@ -39,4 +41,4 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppIconName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall

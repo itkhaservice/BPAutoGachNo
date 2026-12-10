@@ -1,0 +1,115 @@
+name: Build and Release Windows Installer
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - 'index.html'
+      - '.gitignore'
+      - '.github/workflows/run.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Phiên bản phát hành (để trống để lấy từ version.py)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Resolve release version
+        id: ver
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $inputVer = "${{ inputs.version }}".Trim().TrimStart('v', 'V')
+          if ($inputVer) {
+            $ver = $inputVer
+          } else {
+            $ver = (python -c "import version; print(version.APP_VERSION)").Trim()
+          }
+
+          # Nếu tag v<ver> đã tồn tại (vd push hotfix mà chưa tăng version.py),
+          # tự động gắn thêm run_number để bản cũ vẫn nhận được thông báo cập nhật.
+          $null = gh release view "v$ver" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $ver = "$ver.$($env:GITHUB_RUN_NUMBER)"
+          }
+
+          $repoLine = (Get-Content version.py | Where-Object { $_ -match '^GITHUB_REPO' }) -join ""
+          if (-not $repoLine) {
+            $repoLine = 'GITHUB_REPO = "itkhaservice/BPAutoGachNo"'
+          }
+          @(
+            "APP_VERSION = `"$ver`""
+            $repoLine
+          ) | Set-Content -Path version.py -Encoding UTF8
+
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Resolved release version: $ver"
+
+      - name: Install Python build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller playwright greenlet pandas openpyxl Pillow
+
+      - name: Install Playwright Chromium into pw-browser
+        shell: pwsh
+        run: |
+          $env:PLAYWRIGHT_BROWSERS_PATH = "$PWD\pw-browser"
+          python -m playwright install chromium
+
+      - name: Build executable with PyInstaller
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --onedir --windowed `
+            --name "BPAutoGachNo" `
+            --icon "Logo512.ico" `
+            --add-data "app_ui.html;." `
+            --add-data "version.py;." `
+            --collect-all playwright `
+            --collect-all greenlet `
+            --hidden-import "greenlet._greenlet" `
+            main.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Path "pw-browser" -Destination "dist\BPAutoGachNo\pw-browser" -Recurse -Force
+
+      - name: Build Windows Setup Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) {
+              $iscc = $cmd.Source
+            } else {
+              choco install innosetup -y
+            }
+          }
+          $ver = "${{ steps.ver.outputs.version }}"
+          & $iscc "/DMyAppVersion=$ver" "itkha_installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: BP Auto Gach No v${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          files: Output/BPAutoGachNo_Setup_v${{ steps.ver.outputs.version }}.exe
