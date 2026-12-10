@@ -46,8 +46,22 @@ jobs:
 
           # Nếu tag v<ver> đã tồn tại (vd push hotfix mà chưa tăng version.py),
           # tự động gắn thêm run_number để bản cũ vẫn nhận được thông báo cập nhật.
-          $null = gh release view "v$ver" 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $headers = @{
+            "Authorization" = "Bearer $env:GH_TOKEN"
+            "Accept"        = "application/vnd.github+json"
+            "User-Agent"    = "BPAutoGachNo-CI"
+          }
+          $tagExists = $false
+          try {
+            $null = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/tags/v$ver" -Headers $headers -ErrorAction Stop
+            $tagExists = $true
+          } catch {
+            $statusCode = $_.Exception.Response.StatusCode.value__
+            if ($statusCode -and $statusCode -ne 404) {
+              throw
+            }
+          }
+          if ($tagExists) {
             $ver = "$ver.$($env:GITHUB_RUN_NUMBER)"
           }
 
