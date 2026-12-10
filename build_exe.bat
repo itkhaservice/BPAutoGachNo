@@ -16,12 +16,14 @@ echo [2/4] Dang chuan be trinh duyet Chromium...
 set PLAYWRIGHT_BROWSERS_PATH=%~dp0pw-browser
 python -m playwright install chromium
 
-echo [3/4] Dang bat dau dong goi bang PyInstaller (VENV Mode)...
+for /f "delims=" %%i in ('python -c "import version; print(version.APP_VERSION)"') do set APP_VER=%%i
+echo [3/4] Dang bat dau dong goi bang PyInstaller (VENV Mode - v%APP_VER%)...
 :: Build ở chế độ onedir để copy thư viện vào dễ dàng
 python -m PyInstaller --noconfirm --onedir --windowed ^
     --name "BPAutoGachNo" ^
     --icon "Logo512.ico" ^
     --add-data "app_ui.html;." ^
+    --add-data "version.py;." ^
     --collect-all playwright ^
     --collect-all greenlet ^
     --hidden-import "greenlet._greenlet" ^
@@ -40,6 +42,10 @@ echo.
 echo ===================================================
 echo DONE! Ban build "Sieu Ben" da san sang tai: [dist\BPAutoGachNo]
 echo Moi thu vien da duoc chép tay vao de dam bao 100%% khong loi.
-echo Bay gio hay mo Inno Setup va Compile file [itkha_installer.iss].
+echo Bay gio hay mo Inno Setup va Compile file [itkha_installer.iss] (Version %APP_VER%).
+if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
+    echo [+] Dang tu dong bien dich bo cai bang Inno Setup...
+    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=%APP_VER%" "itkha_installer.iss"
+)
 echo ===================================================
 pause
